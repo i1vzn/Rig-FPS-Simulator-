@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rig FPS simulator</title>
-<meta name="claude:search" content="An interactive PC build simulator that estimates game frame rates and benchmark scores for chosen CPU and graphics card combinations at 1080p, 1440p and 4K. Pick from 43 CPUs and 62 graphics cards across up to four builds, a game or benchmark suite, quality preset, upscaling, ray tracing and frame generation, then compare results as horizontal bars and a full game table. Styled like a precision instrument in aluminium grey with an orange pointer. Similar to a bottleneck calculator or FPS estimator.">
+<meta name="claude:search" content="An interactive PC build simulator that estimates game frame rates and benchmark scores for chosen CPU and graphics card combinations at 1080p, 1440p and 4K. Pick from 62 CPUs and 62 graphics cards across up to four builds, a game or benchmark suite, quality preset, upscaling, ray tracing and frame generation, then compare results as horizontal bars and a full game table. Styled like a precision instrument in aluminium grey with an orange pointer. Similar to a bottleneck calculator or FPS estimator.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -215,7 +215,26 @@ const CPUS=[
 ['12900k','Intel Core i9-12900K',72,115,1500,15500],
 ['12700k','Intel Core i7-12700K',69,113,1300,13500],
 ['12600k','Intel Core i5-12600K',65,110,1050,11500],
-['12100f','Intel Core i3-12100F',54,104,520,6500]
+['12100f','Intel Core i3-12100F',54,104,520,6500],
+['5950x','AMD Ryzen 9 5950X',63,96,1500,15000],
+['5900xt','AMD Ryzen 9 5900XT',64,96,1450,14500],
+['5900x','AMD Ryzen 9 5900X',63,96,1200,12800],
+['5800xt','AMD Ryzen 7 5800XT',63,97,940,10400],
+['5600x3d','AMD Ryzen 5 5600X3D',70,88,720,8500],
+['5700g','AMD Ryzen 7 5700G',56,92,820,9300],
+['5700','AMD Ryzen 7 5700',55,92,800,9000],
+['5600gt','AMD Ryzen 5 5600GT',53,91,690,7700],
+['5600g','AMD Ryzen 5 5600G',52,90,680,7600],
+['4500','AMD Ryzen 5 4500',46,80,560,6200],
+['3950x','AMD Ryzen 9 3950X',50,78,1100,11500],
+['3900x','AMD Ryzen 9 3900X',49,77,900,10000],
+['3700x','AMD Ryzen 7 3700X',47,76,680,7800],
+['3600','AMD Ryzen 5 3600',44,74,520,6200],
+['3300x','AMD Ryzen 3 3300X',42,73,380,4600],
+['3100','AMD Ryzen 3 3100',36,66,320,4000],
+['2700x','AMD Ryzen 7 2700X',38,62,560,6500],
+['2600','AMD Ryzen 5 2600',34,60,420,5200],
+['1600','AMD Ryzen 5 1600',30,55,380,4600]
 ].map(([id,n,g,st,mt,ts])=>({id,n,g,st,mt,ts}));
 // GPU: id, name, Time Spy graphics, Port Royal, VRAM GB, family
 const GPUS=[
@@ -283,7 +302,9 @@ const GPUS=[
 ['a580','Intel Arc A580',10300,6000,8,'arca']
 ].map(([id,n,ts,pr,v,f])=>({id,n,ts,pr,v,f}));
 const UPS={rtx50:'DLSS 4',rtx40:'DLSS 4',rtx30:'DLSS 4',rtx20:'DLSS 4',gtx:'FSR 3',rdna4:'FSR 4',rdna3:'FSR 3',rdna2:'FSR 3',rdna1:'FSR 3',polaris:'FSR 3',arc:'XeSS 2',arca:'XeSS 2'};
-const opts=(list,makers,key,sel)=>makers.map(m=>`<optgroup label="${m}">${list.filter(x=>x.n.startsWith(m)).sort((a,b)=>b[key]-a[key]).map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.n.slice(m.length+1))}</option>`).join('')}</optgroup>`).join('');
+const sock=c=>c.n.startsWith('AMD')?(/ [789]\d{3}/.test(c.n)?'AM5':'AM4'):(/Ultra/.test(c.n)?'LGA1851':'LGA1700');
+const opts=(list,makers,key,sel,grp=(x,m)=>x.n.startsWith(m))=>makers.map(m=>`<optgroup label="${m}">${list.filter(x=>grp(x,m)).sort((a,b)=>b[key]-a[key]).map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.n.replace(/^(AMD|Intel|NVIDIA) /,''))}</option>`).join('')}</optgroup>`).join('');
+const CGRP=['AMD AM5','AMD AM4','Intel LGA1851','Intel LGA1700'];
 // Game: name, fps at 1440p ultra native on reference GPU (TS 30000), CPU cap with 9800X3D,
 // rt: fps multiplier when RT on (0 = none), rf: RT always on, v: VRAM need [1080,1440,4K], fg: supports frame gen, cap: engine limit, amd: brand lean
 const GAMES=[
@@ -371,9 +392,9 @@ function sim(c,g,gm,r){
 function buildCard(b,i){
  const c=cpu(b[0]),g=gpu(b[1]);
  return `<div class="bd"><div class="hd"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><span>Build ${L[i]}</span><div class="acts"><button data-dup="${i}" aria-label="Duplicate build ${L[i]}" ${st.builds.length>=4?'disabled':''}>Copy</button>${st.builds.length>1?`<button data-del="${i}" aria-label="Remove build ${L[i]}">✕</button>`:''}</div></div>
- <label>CPU<select id="cpu-${i}" data-c="${i}">${opts(CPUS,['AMD','Intel'],'g',c.id)}</select></label>
+ <label>CPU<select id="cpu-${i}" data-c="${i}">${opts(CPUS,CGRP,'g',c.id,(x,m)=>m.endsWith(sock(x)))}</select></label>
  <label>Graphics card<select id="gpu-${i}" data-g="${i}">${opts(GPUS,['NVIDIA','AMD','Intel'],'ts',g.id)}</select></label>
- <div class="meta">${g.v} GB VRAM · ${UPS[g.f]}${g.f==='rtx50'?' · up to 4× frame gen':''}${g.pr===0?' · no hardware ray tracing':''}</div></div>`;
+ <div class="meta">${sock(c)} · ${g.v} GB VRAM · ${UPS[g.f]}${g.f==='rtx50'?' · up to 4× frame gen':''}${g.pr===0?' · no hardware ray tracing':''}</div></div>`;
 }
 function renderBuilds(){
  let h=st.builds.map(buildCard).join('');

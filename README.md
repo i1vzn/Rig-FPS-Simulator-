@@ -5,7 +5,7 @@ Estimate and compare game frame rates and benchmark scores for CPU + GPU combina
 **Live site:** https://i1vzn.github.io/Rig-FPS-Simulator-/
 
 ## Features
-- Up to 4 builds side by side (43 CPUs, 62 GPUs)
+- Up to 4 builds side by side (62 CPUs, 62 GPUs)
 - 21 popular games with FPS and 1% lows
 - Benchmarks: 3DMark, Cinebench 2024, Unigine Superposition
 - Quality preset, upscaling (DLSS / FSR / XeSS), frame generation, ray tracing
