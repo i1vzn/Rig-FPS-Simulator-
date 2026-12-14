@@ -58,6 +58,8 @@ header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
 .bd .meta{font-size:13px;color:var(--mute)}
 .bd .acts{display:flex;gap:6px}
 .bd .acts button{min-height:36px;min-width:36px;padding:4px 10px;font-size:14px}
+ .bd .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bd .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .bd label{font-size:13px;color:var(--mute);display:grid;gap:4px}
 .add{border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;padding:14px;align-content:start}
 .add p{margin:0;font-size:14px;color:var(--mute)}
@@ -303,7 +305,7 @@ const GPUS=[
 ].map(([id,n,ts,pr,v,f])=>({id,n,ts,pr,v,f}));
 const UPS={rtx50:'DLSS 4',rtx40:'DLSS 4',rtx30:'DLSS 4',rtx20:'DLSS 4',gtx:'FSR 3',rdna4:'FSR 4',rdna3:'FSR 3',rdna2:'FSR 3',rdna1:'FSR 3',polaris:'FSR 3',arc:'XeSS 2',arca:'XeSS 2'};
 const sock=c=>c.n.startsWith('AMD')?(/ [789]\d{3}/.test(c.n)?'AM5':'AM4'):(/Ultra/.test(c.n)?'LGA1851':'LGA1700');
-const opts=(list,makers,key,sel,grp=(x,m)=>x.n.startsWith(m))=>makers.map(m=>`<optgroup label="${m}">${list.filter(x=>grp(x,m)).sort((a,b)=>b[key]-a[key]).map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.n.replace(/^(AMD|Intel|NVIDIA) /,''))}</option>`).join('')}</optgroup>`).join('');
+const opts=(list,makers,key,sel,grp=(x,m)=>x.n.startsWith(m))=>makers.map(m=>`<optgroup label="${m.replace(/^(AMD|Intel) /,'')}">${list.filter(x=>grp(x,m)).sort((a,b)=>b[key]-a[key]||(b.mt||b.pr||0)-(a.mt||a.pr||0)).map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.n.replace(/^(AMD|Intel|NVIDIA) /,''))}</option>`).join('')}</optgroup>`).join('');
 const CGRP=['AMD AM5','AMD AM4','Intel LGA1851','Intel LGA1700'];
 // Game: name, fps at 1440p ultra native on reference GPU (TS 30000), CPU cap with 9800X3D,
 // rt: fps multiplier when RT on (0 = none), rf: RT always on, v: VRAM need [1080,1440,4K], fg: supports frame gen, cap: engine limit, amd: brand lean
@@ -390,9 +392,10 @@ function sim(c,g,gm,r){
 }
 
 function buildCard(b,i){
- const c=cpu(b[0]),g=gpu(b[1]);
+ const c=cpu(b[0]),g=gpu(b[1]),cb=c.n.startsWith('AMD')?'AMD':'Intel';
  return `<div class="bd"><div class="hd"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><span>Build ${L[i]}</span><div class="acts"><button data-dup="${i}" aria-label="Duplicate build ${L[i]}" ${st.builds.length>=4?'disabled':''}>Copy</button>${st.builds.length>1?`<button data-del="${i}" aria-label="Remove build ${L[i]}">✕</button>`:''}</div></div>
- <label>CPU<select id="cpu-${i}" data-c="${i}">${opts(CPUS,CGRP,'g',c.id,(x,m)=>m.endsWith(sock(x)))}</select></label>
+ <div class="seg" role="group" aria-label="CPU brand">${['AMD','Intel'].map(b=>`<button data-br="${i}" data-b="${b}" aria-pressed="${b===cb}">${b}</button>`).join('')}</div>
+ <label>CPU · fastest in games first<select id="cpu-${i}" data-c="${i}">${opts(CPUS,CGRP.filter(m=>m.startsWith(cb)),'g',c.id,(x,m)=>m.endsWith(sock(x)))}</select></label>
  <label>Graphics card<select id="gpu-${i}" data-g="${i}">${opts(GPUS,['NVIDIA','AMD','Intel'],'ts',g.id)}</select></label>
  <div class="meta">${sock(c)} · ${g.v} GB VRAM · ${UPS[g.f]}${g.f==='rtx50'?' · up to 4× frame gen':''}${g.pr===0?' · no hardware ray tracing':''}</div></div>`;
 }
@@ -475,6 +478,7 @@ $('#builds').addEventListener('click',e=>{const t=e.target.closest('button');if(
  if(t.id==='addb'&&st.builds.length<4)st.builds.push([...st.builds[st.builds.length-1]]);
  if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];if(st.builds.length<4)st.builds.push([p[1],p[2]])}
  if(t.dataset.dup&&st.builds.length<4){const i=+t.dataset.dup;st.builds.splice(i+1,0,[...st.builds[i]])}
+ if(t.dataset.br){const i=+t.dataset.br;if(!cpu(st.builds[i][0]).n.startsWith(t.dataset.b))st.builds[i][0]=CPUS.filter(x=>x.n.startsWith(t.dataset.b)).sort((a,b)=>b.g-a.g)[0].id}
  if(t.dataset.del&&st.builds.length>1)st.builds.splice(+t.dataset.del,1);
  all()});
 all();
