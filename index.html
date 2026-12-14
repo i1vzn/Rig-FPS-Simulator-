@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rig FPS simulator</title>
+<meta name="claude:search" content="An interactive PC build simulator that estimates game frame rates and benchmark scores for chosen CPU and graphics card combinations at 1080p, 1440p and 4K. Pick up to four builds, a game or benchmark suite, quality preset, upscaling, ray tracing and frame generation, then compare results as horizontal bars and a full game table. Styled like a precision instrument in aluminium grey with an orange pointer. Similar to a bottleneck calculator or FPS estimator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0c0c0d,#ececee);--mute:light-dark(#575b63,#9a9ea6);--card:light-dark(#f7f7f8,#1c1d20);--line:light-dark(#c8cace,#2d2f34);--or:#ff4f00;--deep:light-dark(#0c0c0d,#0a0a0b);--a:#ff4f00;--b:light-dark(#0c0c0d,#f2f2f3);--c:#2f7d6b;--d:#5a63d6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:500;line-height:1.05;margin:0;letter-spacing:-.01em}
+h2{font-size:clamp(22px,3vw,28px)}
+select,button,input{font:inherit;color:inherit}
+select{appearance:none;width:100%;min-height:44px;font-size:16px;padding:8px 36px 8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center}
+button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.band{padding-bottom:12px}
+header .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+#headline{font-size:clamp(20px,2.6vw,26px);font-weight:500;line-height:1.2;margin:22px 0 0;max-width:40ch}
+#headline b{font-weight:600;color:var(--or)}
+</style>
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Rig FPS simulator</h1>
+    <p>Pick CPU and graphics card pairs, choose a game or benchmark, and see how each build lands at 1080p, 1440p and 4K.</p>
+   </div>
+  </div>
+  <p id="headline"></p>
+ </div>
+</header>
+
+<style>
+#builds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;margin-top:4px}
+.bd{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;position:relative}
+.bd .hd{display:flex;align-items:center;gap:10px}
+.tag{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;font-weight:600;color:#fff;flex:none}
+.tag.b{color:var(--bg)}
+.bd .hd span{font-weight:500;flex:1}
+.bd .meta{font-size:13px;color:var(--mute)}
+.bd .acts{display:flex;gap:6px}
+.bd .acts button{min-height:36px;min-width:36px;padding:4px 10px;font-size:14px}
+.bd label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.add{border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;padding:14px;align-content:start}
+.add p{margin:0;font-size:14px;color:var(--mute)}
+.add .pre{display:grid;gap:6px}
+.add .pre button{text-align:left;font-size:14px}
+</style>
+<section class="band" style="padding-top:8px">
+ <div class="wrap">
+  <h2>Builds</h2>
+  <div id="builds"></div>
+ </div>
+</section>
+
+<style>
+.ctl{background:var(--deep);color:#f2f2f3}
+.ctl .wrap{display:grid;gap:14px}
+.mode{display:flex;gap:6px;flex-wrap:wrap}
+.mode button{background:transparent;color:#cfd0d3;border-color:#3a3c41}
+.mode button[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#fff}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.opts label{display:grid;gap:4px;font-size:13px;color:#a9abb0}
+.ctl select{background-color:#1b1c1f;border-color:#3a3c41;color:#f2f2f3}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;border:1px solid #3a3c41;border-radius:8px;padding:0 12px;background:#1b1c1f;color:#f2f2f3;cursor:pointer;font-size:16px}
+.tog input{width:20px;height:20px;accent-color:var(--or)}
+.hide{display:none!important}
+</style>
+<section class="band ctl" style="padding-block:24px">
+ <div class="wrap">
+  <div class="mode" role="group" aria-label="Test type">
+   <button id="m-game" aria-pressed="true">Games</button>
+   <button id="m-bench" aria-pressed="false">Benchmarks</button>
+  </div>
+  <div class="opts">
+   <label id="w-game">Game<select id="game"></select></label>
+   <label id="w-bench" class="hide">Benchmark suite<select id="bench"></select></label>
+   <label class="g">Quality preset<select id="preset"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3" selected>Ultra</option></select></label>
+   <label class="g">Upscaling<select id="up"><option value="0">Off (native)</option><option value="1">Quality</option><option value="2">Balanced</option><option value="3">Performance</option></select></label>
+   <label class="g">Frame generation<select id="fg"><option value="0">Off</option><option value="2">2×</option><option value="3">3× (RTX 50 only)</option><option value="4">4× (RTX 50 only)</option></select></label>
+   <label class="g">Ray tracing<span class="tog"><input type="checkbox" id="rt"> <span id="rtl">Off</span></span></label>
+  </div>
+ </div>
+</section>
+
+<style>
+.res{display:grid;gap:26px}
+.row h3{margin:0 0 8px;font-size:17px;font-weight:600;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.row h3 small{font-weight:400;font-size:13px;color:var(--mute)}
+.scale{position:relative;display:grid;gap:8px;padding-top:4px}
+.mk{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line);pointer-events:none}
+.mk span{position:absolute;top:-18px;left:4px;font-size:12px;color:var(--mute);white-space:nowrap}
+.bar{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center}
+.bar .tag{width:28px;height:28px;font-size:14px}
+.trk{height:28px;position:relative}
+.fill{height:100%;border-radius:4px;transition:width .35s ease}
+.fill.fgx{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(255,255,255,.28) 6px 12px)}
+.val{text-align:right;min-width:92px}
+.val b{font-size:clamp(20px,2.6vw,28px);font-weight:600;line-height:1}
+.val small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0 38px}
+.note em{font-style:normal;color:var(--or);font-weight:500}
+.leg{font-size:13px;color:var(--mute);margin:18px 0 0}
+#scalebox{padding-top:18px}
+</style>
+<section class="band">
+ <div class="wrap">
+  <h2 id="rtitle">Results</h2>
+  <div id="scalebox" class="res"></div>
+  <p class="leg" id="legend"></p>
+ </div>
+</section>
+
+<style>
+.tbl-hd{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;min-width:520px;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:500;font-size:14px;color:var(--mute)}
+td.w{color:var(--or);font-weight:600}
+td small{color:var(--mute);font-size:12px;margin-left:4px}
+tr.avg td{font-weight:600;background:light-dark(#eceef0,#232428)}
+.rs{display:flex;gap:6px}
+.rs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<section class="band" style="padding-top:0" id="tsec">
+ <div class="wrap">
+  <div class="tbl-hd">
+   <h2>Every game, same settings</h2>
+   <div class="rs" role="group" aria-label="Table resolution">
+    <button data-r="0" aria-pressed="false">1080p</button><button data-r="1" aria-pressed="true">1440p</button><button data-r="2" aria-pressed="false">4K</button>
+   </div>
+  </div>
+  <div class="scroll"><table id="tbl"></table></div>
+ </div>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line)}
+footer .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;font-size:15px;color:var(--mute)}
+footer h3{color:var(--ink);font-size:16px;font-weight:600;margin:0 0 6px}
+footer p{margin:0 0 8px}
+</style>
+<footer class="band">
+ <div class="wrap">
+  <div><h3>These are estimates</h3><p>Numbers come from a performance model tuned to typical review results, not from measured runs. Real results move with drivers, game patches, RAM speed, cooling and the scene tested — expect ±10–15%.</p></div>
+  <div><h3>How the model works</h3><p>Each GPU has a raster and a ray tracing index; each CPU has a gaming index. A game sets how heavy it is on each. The slower side wins, blended so a near-tie shows both limits. Running out of video memory cuts frame rate and 1% lows sharply.</p></div>
+  <div><h3>Frame generation</h3><p>Striped bars include generated frames. They look smoother but don't lower input lag — the base frame rate is shown under the number. Multi frame generation (3×, 4×) needs an RTX 50 card; others fall back to 2×.</p></div>
+ </div>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// CPU: id, name, gaming index (9800X3D=100), Cinebench 2024 ST, MT, 3DMark Time Spy CPU
+const CPUS=[
+['9850x3d','AMD Ryzen 7 9850X3D',103,137,1340,13800],
+['9800x3d','AMD Ryzen 7 9800X3D',100,133,1300,13500],
+['9950x3d','AMD Ryzen 9 9950X3D',99,137,2280,22000],
+['7800x3d','AMD Ryzen 7 7800X3D',87,113,1090,11500],
+['9700x','AMD Ryzen 7 9700X',80,133,1150,12500],
+['9600x','AMD Ryzen 5 9600X',76,131,920,10500],
+['7600x','AMD Ryzen 5 7600X',72,114,830,9800],
+['5700x3d','AMD Ryzen 7 5700X3D',68,92,830,9500],
+['5600','AMD Ryzen 5 5600',56,92,690,7800],
+['5500','AMD Ryzen 5 5500',50,88,620,7000],
+['270kp','Intel Core Ultra 7 270K Plus',86,140,2100,20000],
+['285k','Intel Core Ultra 9 285K',83,146,2400,22500],
+['265k','Intel Core Ultra 7 265K',79,138,1950,19500],
+['250kp','Intel Core Ultra 5 250K Plus',78,134,1600,15500],
+['245k','Intel Core Ultra 5 245K',72,130,1400,14000],
+['14900k','Intel Core i9-14900K',84,135,2050,20500],
+['14700k','Intel Core i7-14700K',80,130,1750,18000],
+['14600k','Intel Core i5-14600K',74,124,1350,14500],
+['13400f','Intel Core i5-13400F',62,108,830,9200],
+['12400f','Intel Core i5-12400F',58,106,720,8200]
+].map(([id,n,g,st,mt,ts])=>({id,n,g,st,mt,ts}));
+// GPU: id, name, Time Spy graphics, Port Royal, VRAM GB, family
+const GPUS=[
+['5090','NVIDIA RTX 5090',48000,36000,32,'rtx50'],
+['4090','NVIDIA RTX 4090',36000,25500,24,'rtx40'],
+['5080','NVIDIA RTX 5080',32000,21500,16,'rtx50'],
+['4080s','NVIDIA RTX 4080 Super',28500,19000,16,'rtx40'],
+['5070ti','NVIDIA RTX 5070 Ti',27000,18000,16,'rtx50'],
+['5070','NVIDIA RTX 5070',22500,14500,12,'rtx50'],
+['4070s','NVIDIA RTX 4070 Super',20500,13500,12,'rtx40'],
+['5060ti','NVIDIA RTX 5060 Ti 16GB',16000,10500,16,'rtx50'],
+['5060','NVIDIA RTX 5060',13000,8500,8,'rtx50'],
+['4060','NVIDIA RTX 4060',10500,6300,8,'rtx40'],
+['5050','NVIDIA RTX 5050',9500,6000,8,'rtx50'],
+['3080','NVIDIA RTX 3080 10GB',17500,11500,10,'rtx30'],
+['3060','NVIDIA RTX 3060 12GB',8800,5300,12,'rtx30'],
+['1660s','NVIDIA GTX 1660 Super',6000,0,6,'gtx'],
+['9070xt','AMD RX 9070 XT',30000,17500,16,'rdna4'],
+['9070','AMD RX 9070',26000,15500,16,'rdna4'],
+['9070gre','AMD RX 9070 GRE',22000,13000,12,'rdna4'],
+['9060xt','AMD RX 9060 XT 16GB',15500,9000,16,'rdna4'],
+['7900xtx','AMD RX 7900 XTX',30000,16000,24,'rdna3'],
+['7800xt','AMD RX 7800 XT',19500,10500,16,'rdna3'],
+['7600','AMD RX 7600',11000,5400,8,'rdna3'],
+['6700xt','AMD RX 6700 XT',12500,6200,12,'rdna2'],
+['b580','Intel Arc B580',14500,8800,12,'arc'],
+['b570','Intel Arc B570',12500,7500,10,'arc']
+].map(([id,n,ts,pr,v,f])=>({id,n,ts,pr,v,f}));
+const UPS={rtx50:'DLSS 4',rtx40:'DLSS 4',rtx30:'DLSS 4',gtx:'FSR 3',rdna4:'FSR 4',rdna3:'FSR 3',rdna2:'FSR 3',arc:'XeSS 2'};
+// Game: name, fps at 1440p ultra native on reference GPU (TS 30000), CPU cap with 9800X3D,
+// rt: fps multiplier when RT on (0 = none), rf: RT always on, v: VRAM need [1080,1440,4K], fg: supports frame gen, cap: engine limit, amd: brand lean
+const GAMES=[
+{n:'Cyberpunk 2077',b:95,c:200,rt:.42,v:[8,9.5,12],fg:1},
+{n:'Alan Wake 2',b:68,c:170,rt:.5,v:[9,10.5,13.5],fg:1,amd:.97},
+{n:'Black Myth: Wukong',b:72,c:170,rt:.45,v:[8,9,11],fg:1},
+{n:'Indiana Jones and the Great Circle',b:110,c:220,rt:.4,rf:1,v:[10,12,15],fg:1},
+{n:'Doom: The Dark Ages',b:105,c:260,rt:.5,rf:1,v:[8,9.5,12],fg:1},
+{n:"Assassin's Creed Shadows",b:72,c:150,rt:.75,v:[8,9.5,12.5],fg:1,amd:1.05},
+{n:'Monster Hunter Wilds',b:78,c:135,rt:.85,v:[9,10,13],fg:1,amd:1.04},
+{n:'Kingdom Come: Deliverance II',b:98,c:175,rt:0,v:[6,7,9],fg:1},
+{n:'Red Dead Redemption 2',b:108,c:190,rt:0,v:[6,7,9.5],fg:0},
+{n:"Baldur's Gate 3",b:125,c:150,rt:0,v:[6,7,9],fg:1},
+{n:'Hogwarts Legacy',b:105,c:170,rt:.6,v:[8,10,12.5],fg:1},
+{n:'Microsoft Flight Simulator 2024',b:70,c:80,rt:0,v:[9,10.5,13],fg:1},
+{n:'GTA V Enhanced',b:135,c:230,rt:.7,v:[6,7.5,9.5],fg:1},
+{n:'Elden Ring',b:150,c:200,rt:.7,v:[6,7,9],fg:0,cap:60},
+{n:'Battlefield 6',b:145,c:260,rt:0,v:[7,8,10.5],fg:1},
+{n:'Call of Duty: Black Ops 7',b:155,c:320,rt:0,v:[8,9.5,12],fg:1,amd:1.1},
+{n:'Fortnite (DX12, Epic)',b:115,c:320,rt:.7,v:[6,7.5,9.5],fg:0},
+{n:'Marvel Rivals',b:115,c:260,rt:0,v:[6,7,9],fg:1},
+{n:'Apex Legends',b:230,c:300,rt:0,v:[5,6,7.5],fg:0,cap:300},
+{n:'Counter-Strike 2',b:380,c:700,rt:0,v:[4,5,6.5],fg:0},
+{n:'Valorant',b:620,c:900,rt:0,v:[3,3.5,4.5],fg:0}
+];
+const RES=['1080p','1440p','4K'];
+const RESF=[1.59,1,.523];
+const PRE_G=[1.9,1.5,1.18,1],PRE_C=[1.1,1.06,1.02,1],PRE_V=[.7,.8,.9,1];
+const UP_S=[1,.667,.58,.5];
+const FGM={2:1.8,3:2.55,4:3.25};
+const BENCH=[
+{n:'3DMark',rows:[
+ {t:'Fire Strike',s:'1080p · graphics score',f:(c,g)=>g.ts*2.42},
+ {t:'Time Spy',s:'1440p · graphics score',f:(c,g)=>g.ts},
+ {t:'Time Spy Extreme',s:'4K · graphics score',f:(c,g)=>g.ts*.49*(g.v<10?.9:1)},
+ {t:'Steel Nomad',s:'4K · graphics score',f:(c,g)=>g.ts*.26*(g.f==='rtx50'?1.08:1)*(g.v<10?.88:1)},
+ {t:'Port Royal',s:'1440p · ray tracing',f:(c,g)=>g.pr},
+ {t:'Speed Way',s:'1440p · ray tracing',f:(c,g)=>g.pr*.41},
+ {t:'Time Spy CPU',s:'CPU score',f:(c,g)=>c.ts}]},
+{n:'Cinebench 2024',rows:[
+ {t:'Single-core',s:'CPU',f:c=>c.st},
+ {t:'Multi-core',s:'CPU',f:c=>c.mt}]},
+{n:'Unigine Superposition',rows:[
+ {t:'1080p Extreme',s:'score',f:(c,g)=>g.ts*.5*(g.f.startsWith('rdna')?.92:1)},
+ {t:'4K Optimized',s:'score',f:(c,g)=>g.ts*.72*(g.f.startsWith('rdna')?.92:1)*(g.v<10?.9:1)}]}
+];
+const PRESETS=[
+['Budget 1080p','5600','b580'],
+['Mid-range 1440p','9600x','9060xt'],
+['Sweet spot','7800x3d','9070xt'],
+['Intel high end','270kp','5070ti'],
+['No-compromise 4K','9850x3d','5090']
+];
+const COL=['a','b','c','d'];
+const L='ABCD';
+let st={builds:[['9800x3d','9070xt'],['7800x3d','5070ti']],mode:'game',game:0,bench:0,preset:3,up:0,fg:0,rt:false,tr:1};
+try{const s=JSON.parse(localStorage.getItem('rigfps')||'null');if(s&&Array.isArray(s.builds))st={...st,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem('rigfps',JSON.stringify(st))}catch(e){}};
+const cpu=id=>CPUS.find(x=>x.id===id)||CPUS[0];
+const gpu=id=>GPUS.find(x=>x.id===id)||GPUS[0];
+
+function sim(c,g,gm,r){
+ const rtOn=st.rt&&gm.rt>0;
+ if((gm.rf||rtOn)&&g.pr===0)return{na:1};
+ const rti=g.pr*(30000/17500);
+ let idx=gm.rf?(.5*g.ts+.5*rti):g.ts,mult=1;
+ if(rtOn){idx=rti;mult=gm.rt}
+ const s=UP_S[st.up];
+ const upGain=st.up?(1/(s*s))**.8*.93:1;
+ let bias=1;if(gm.amd&&g.f.startsWith('rdna'))bias=gm.amd;
+ const gf=gm.b*(idx/30000)**.95*RESF[r]*PRE_G[st.preset]*upGain*mult*bias;
+ const cf=gm.c*(c.g/100)*PRE_C[st.preset]*(g.f==='arc'?.88:1)*(rtOn?.9:1);
+ let f=(gf**-6+cf**-6)**(-1/6);
+ const capped=gm.cap&&f>gm.cap;if(capped)f=gm.cap;
+ let need=gm.v[r]*PRE_V[st.preset]*(rtOn?1.12:1)*(st.up?.9:1)+(st.fg&&gm.fg?.6:0);
+ const vl=need>g.v;
+ if(vl)f*=Math.max(.3,(g.v/need)**2);
+ const cpuB=!capped&&cf<gf;
+ let low=f*(vl?.5:cpuB?.68:.78);
+ const base=f;let fgx=0,fgn=0;
+ if(st.fg&&gm.fg&&!gm.cap){fgn=g.f==='rtx50'?st.fg:2;fgx=1;f*=FGM[fgn];}
+ return{f,base,low,cpuB,vl,need,capped,fgx,fgn,load:Math.min(99,base/gf*100)};
+}
+
+function buildCard(b,i){
+ const c=cpu(b[0]),g=gpu(b[1]);
+ return `<div class="bd"><div class="hd"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><span>Build ${L[i]}</span><div class="acts"><button data-dup="${i}" aria-label="Duplicate build ${L[i]}" ${st.builds.length>=4?'disabled':''}>Copy</button>${st.builds.length>1?`<button data-del="${i}" aria-label="Remove build ${L[i]}">✕</button>`:''}</div></div>
+ <label>CPU<select id="cpu-${i}" data-c="${i}">${CPUS.map(x=>`<option value="${x.id}"${x.id===c.id?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
+ <label>Graphics card<select id="gpu-${i}" data-g="${i}">${GPUS.map(x=>`<option value="${x.id}"${x.id===g.id?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
+ <div class="meta">${g.v} GB VRAM · ${UPS[g.f]}${g.f==='rtx50'?' · up to 4× frame gen':''}${g.pr===0?' · no hardware ray tracing':''}</div></div>`;
+}
+function renderBuilds(){
+ let h=st.builds.map(buildCard).join('');
+ if(st.builds.length<4)h+=`<div class="add"><button id="addb">+ Add build</button><p>Or start from a preset</p><div class="pre">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])} — ${esc(cpu(p[1]).n.replace(/^(AMD|Intel) /,''))} + ${esc(gpu(p[2]).n.replace(/^(NVIDIA|AMD|Intel) /,''))}</button>`).join('')}</div></div>`;
+ $('#builds').innerHTML=h;
+}
+const fmt=v=>v>=1000?Math.round(v).toLocaleString('en-US'):Math.round(v);
+
+function renderResults(){
+ const B=st.builds.map(b=>[cpu(b[0]),gpu(b[1])]);
+ const box=$('#scalebox');let html='',head='';
+ if(st.mode==='game'){
+  const gm=GAMES[st.game];
+  const R=RES.map((_,r)=>B.map(([c,g])=>sim(c,g,gm,r)));
+  const mx=Math.max(60,...R.flat().map(x=>x.na?0:x.f))*1.08;
+  const marks=[60,144,240,360].filter(m=>m<mx);
+  $('#rtitle').textContent=gm.n;
+  html=R.map((row,r)=>`<div class="row"><h3>${RES[r]}${st.up?`<small>renders at ${Math.round(UP_S[st.up]*100)}% scale</small>`:''}</h3><div class="scale">${r===0?marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"><span>${m} Hz</span></div>`).join(''):marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"></div>`).join('')}
+  ${row.map((x,i)=>`<div class="bar"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><div class="trk">${x.na?'':`<div class="fill${x.fgx?' fgx':''}" style="width:${x.f/mx*100}%;background:var(--${COL[i]})"></div>`}</div><div class="val">${x.na?'<b>—</b><small>needs ray tracing</small>':`<b>${fmt(x.f)}</b> fps<small>${x.fgx?`base ${fmt(x.base)} · `:''}1% low ${fmt(x.low)}</small>`}</div></div>`).join('')}</div>
+  ${row.map((x,i)=>{if(x.na)return'';const n=[];if(x.vl)n.push(`<em>VRAM limited</em> — needs ~${x.need.toFixed(1)} GB, has ${B[i][1].v} GB`);else if(x.capped)n.push(`engine capped at ${gm.cap} fps`);else if(x.cpuB)n.push(`<em>CPU-bound</em> — GPU at ~${Math.round(x.load)}%`);if(st.fg&&!gm.fg)n.push('no frame generation in this game');else if(st.fg>2&&x.fgx&&x.fgn===2)n.push('falls back to 2× frame gen');return n.length?`<p class="note">${L[i]}: ${n.join(' · ')}</p>`:''}).join('')}
+  </div>`).join('');
+  // headline
+  const r=1,v=R[r].map(x=>x.na?0:x.f);
+  if(B.length===1)head=`Build A runs ${esc(gm.n)} at <b>${fmt(v[0])} fps</b> at 1440p.`;
+  else{const bi=v.indexOf(Math.max(...v));const others=v.filter((_,i)=>i!==bi);const nx=Math.max(...others);const d=nx?Math.round((v[bi]/nx-1)*100):100;
+   head=d<3?`At 1440p in ${esc(gm.n)}, the builds land within <b>${d}%</b> of each other.`:`Build ${L[bi]} leads ${esc(gm.n)} at 1440p by <b>${d}%</b> over the next build.`;
+   const cb=R[r].filter(x=>x.cpuB).length;if(cb&&cb<B.length)head+=` ${cb===1?'One build is':'Some builds are'} held back by the CPU.`;}
+  $('#legend').textContent=`Dashed lines mark common monitor refresh rates.${st.fg?' Striped bars include generated frames.':''}`;
+ }else{
+  const bs=BENCH[st.bench];
+  $('#rtitle').textContent=bs.n;
+  let lead=null;
+  html=bs.rows.map((t,k)=>{const v=B.map(([c,g])=>t.f(c,g));const mx=Math.max(...v)*1.08||1;
+   if(k===0||t.t==='Time Spy')lead={t:t.t,v};
+   return `<div class="row"><h3>${esc(t.t)}<small>${esc(t.s)}</small></h3><div class="scale">${v.map((x,i)=>`<div class="bar"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><div class="trk"><div class="fill" style="width:${x/mx*100}%;background:var(--${COL[i]})"></div></div><div class="val"><b>${fmt(x)}</b></div></div>`).join('')}</div></div>`}).join('');
+  const v=lead.v;
+  if(B.length===1)head=`Build A scores <b>${fmt(v[0])}</b> in ${esc(lead.t)}.`;
+  else{const bi=v.indexOf(Math.max(...v));const nx=Math.max(...v.filter((_,i)=>i!==bi));const d=Math.round((v[bi]/nx-1)*100);head=d<3?`The builds score within <b>${d}%</b> of each other in ${esc(lead.t)}.`:`Build ${L[bi]} scores <b>${d}% higher</b> than the next build in ${esc(lead.t)}.`;}
+  $('#legend').textContent='Scores scale per test; higher is better.';
+ }
+ box.innerHTML=html;$('#headline').innerHTML=head;
+ renderTable(B);
+}
+function renderTable(B){
+ const r=st.tr;
+ document.querySelectorAll('.rs button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===r));
+ const rows=GAMES.map(gm=>B.map(([c,g])=>sim(c,g,gm,r)));
+ const geo=B.map((_,i)=>{const xs=rows.map(x=>x[i]).filter(x=>!x.na);return Math.exp(xs.reduce((a,x)=>a+Math.log(x.f),0)/xs.length)});
+ const cell=(xs,i,val,extra)=>{const best=Math.max(...xs);const pct=i&&xs[0]?Math.round((val/xs[0]-1)*100):null;return `<td class="${B.length>1&&val===best?'w':''}">${fmt(val)}${pct!==null?`<small>${pct>0?'+':''}${pct}%</small>`:''}${extra||''}</td>`};
+ $('#tbl').innerHTML=`<thead><tr><th>Game · ${RES[r]}</th>${B.map((b,i)=>`<th>Build ${L[i]}</th>`).join('')}</tr></thead><tbody>`+
+ `<tr class="avg"><td>Average (geometric mean)</td>${geo.map((v,i)=>cell(geo,i,v)).join('')}</tr>`+
+ rows.map((x,k)=>{const vs=x.map(y=>y.na?0:y.f);return `<tr><td>${esc(GAMES[k].n)}</td>${x.map((y,i)=>y.na?'<td>—</td>':cell(vs,i,y.f,y.vl?'<small>VRAM</small>':'')).join('')}</tr>`}).join('')+'</tbody>';
+}
+function syncCtl(){
+ $('#m-game').setAttribute('aria-pressed',st.mode==='game');$('#m-bench').setAttribute('aria-pressed',st.mode==='bench');
+ $('#w-game').classList.toggle('hide',st.mode!=='game');$('#w-bench').classList.toggle('hide',st.mode!=='bench');
+ document.querySelectorAll('.opts .g').forEach(e=>e.classList.toggle('hide',st.mode!=='game'));
+ $('#game').value=st.game;$('#bench').value=st.bench;$('#preset').value=st.preset;$('#up').value=st.up;$('#fg').value=st.fg;$('#rt').checked=st.rt;
+ const gm=GAMES[st.game];
+ $('#rtl').textContent=gm.rt?(gm.rf?(st.rt?'Full / path tracing':'Standard (always on)'):(st.rt?'On':'Off')):'Not in this game';
+ $('#rt').disabled=!gm.rt;
+}
+function all(){save();syncCtl();renderBuilds();renderResults()}
+
+$('#game').innerHTML=GAMES.map((g,i)=>`<option value="${i}">${esc(g.n)}</option>`).join('');
+$('#bench').innerHTML=BENCH.map((b,i)=>`<option value="${i}">${esc(b.n)}</option>`).join('');
+$('#m-game').onclick=()=>{st.mode='game';all()};
+$('#m-bench').onclick=()=>{st.mode='bench';all()};
+$('#game').onchange=e=>{st.game=+e.target.value;all()};
+$('#bench').onchange=e=>{st.bench=+e.target.value;all()};
+$('#preset').onchange=e=>{st.preset=+e.target.value;all()};
+$('#up').onchange=e=>{st.up=+e.target.value;all()};
+$('#fg').onchange=e=>{st.fg=+e.target.value;all()};
+$('#rt').onchange=e=>{st.rt=e.target.checked;all()};
+document.querySelectorAll('.rs button').forEach(b=>b.onclick=()=>{st.tr=+b.dataset.r;save();renderTable(st.builds.map(b=>[cpu(b[0]),gpu(b[1])]))});
+$('#builds').addEventListener('change',e=>{const t=e.target;if(t.dataset.c)st.builds[+t.dataset.c][0]=t.value;if(t.dataset.g)st.builds[+t.dataset.g][1]=t.value;save();renderResults();renderBuilds();const el=document.getElementById(t.id);if(el)el.focus()});
+$('#builds').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.id==='addb'&&st.builds.length<4)st.builds.push([...st.builds[st.builds.length-1]]);
+ if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];if(st.builds.length<4)st.builds.push([p[1],p[2]])}
+ if(t.dataset.dup&&st.builds.length<4){const i=+t.dataset.dup;st.builds.splice(i+1,0,[...st.builds[i]])}
+ if(t.dataset.del&&st.builds.length>1)st.builds.splice(+t.dataset.del,1);
+ all()});
+all();
+}
+</script>
+</body>
+</html>
