@@ -126,6 +126,7 @@ header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
 <section class="band">
  <div class="wrap">
   <h2 id="rtitle">Results</h2>
+  <p id="estn" class="leg hide" style="margin:6px 0 0">GTA VI is console-only so far. These numbers are a guess based on Rockstar's past PC ports and similar open-world games, not real data.</p>
   <div id="scalebox" class="res"></div>
   <p class="leg" id="legend"></p>
  </div>
@@ -310,6 +311,7 @@ const CGRP=['AMD AM5','AMD AM4','Intel LGA1851','Intel LGA1700'];
 // Game: name, fps at 1440p ultra native on reference GPU (TS 30000), CPU cap with 9800X3D,
 // rt: fps multiplier when RT on (0 = none), rf: RT always on, v: VRAM need [1080,1440,4K], fg: supports frame gen, cap: engine limit, amd: brand lean
 const GAMES=[
+{n:'GTA VI (PC estimate)',b:52,c:105,rt:.6,v:[10,12,15.5],fg:1,est:1},
 {n:'Cyberpunk 2077',b:95,c:200,rt:.42,v:[8,9.5,12],fg:1},
 {n:'Alan Wake 2',b:68,c:170,rt:.5,v:[9,10.5,13.5],fg:1,amd:.97},
 {n:'Black Myth: Wukong',b:72,c:170,rt:.45,v:[8,9,11],fg:1},
@@ -414,7 +416,7 @@ function renderResults(){
   const R=RES.map((_,r)=>B.map(([c,g])=>sim(c,g,gm,r)));
   const mx=Math.max(60,...R.flat().map(x=>x.na?0:x.f))*1.08;
   const marks=[60,144,240,360].filter(m=>m<mx);
-  $('#rtitle').textContent=gm.n;
+  $('#rtitle').textContent=gm.n;$('#estn').classList.remove('hide');$('#estn').classList.toggle('hide',!gm.est);
   html=R.map((row,r)=>`<div class="row"><h3>${RES[r]}${st.up?`<small>renders at ${Math.round(UP_S[st.up]*100)}% scale</small>`:''}</h3><div class="scale">${r===0?marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"><span>${m} Hz</span></div>`).join(''):marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"></div>`).join('')}
   ${row.map((x,i)=>`<div class="bar"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><div class="trk">${x.na?'':`<div class="fill${x.fgx?' fgx':''}" style="width:${x.f/mx*100}%;background:var(--${COL[i]})"></div>`}</div><div class="val">${x.na?'<b>—</b><small>needs ray tracing</small>':`<b>${fmt(x.f)}</b> fps<small>${x.fgx?`base ${fmt(x.base)} · `:''}1% low ${fmt(x.low)}</small>`}</div></div>`).join('')}</div>
   ${row.map((x,i)=>{if(x.na)return'';const n=[];if(x.vl)n.push(`<em>VRAM limited</em> — needs ~${x.need.toFixed(1)} GB, has ${B[i][1].v} GB`);else if(x.capped)n.push(`engine capped at ${gm.cap} fps`);else if(x.cpuB)n.push(`<em>CPU-bound</em> — GPU at ~${Math.round(x.load)}%`);if(st.fg&&!gm.fg)n.push('no frame generation in this game');else if(st.fg>2&&x.fgx&&x.fgn===2)n.push('falls back to 2× frame gen');return n.length?`<p class="note">${L[i]}: ${n.join(' · ')}</p>`:''}).join('')}
@@ -428,7 +430,7 @@ function renderResults(){
   $('#legend').textContent=`Dashed lines mark common monitor refresh rates.${st.fg?' Striped bars include generated frames.':''}`;
  }else{
   const bs=BENCH[st.bench];
-  $('#rtitle').textContent=bs.n;
+  $('#rtitle').textContent=bs.n;$('#estn').classList.add('hide');
   let lead=null;
   html=bs.rows.map((t,k)=>{const v=B.map(([c,g])=>t.f(c,g));const mx=Math.max(...v)*1.08||1;
    if(k===0||t.t==='Time Spy')lead={t:t.t,v};
@@ -449,7 +451,7 @@ function renderTable(B){
  const cell=(xs,i,val,extra)=>{const best=Math.max(...xs);const pct=i&&xs[0]?Math.round((val/xs[0]-1)*100):null;return `<td class="${B.length>1&&val===best?'w':''}">${fmt(val)}${pct!==null?`<small>${pct>0?'+':''}${pct}%</small>`:''}${extra||''}</td>`};
  $('#tbl').innerHTML=`<thead><tr><th>Game · ${RES[r]}</th>${B.map((b,i)=>`<th>Build ${L[i]}</th>`).join('')}</tr></thead><tbody>`+
  `<tr class="avg"><td>Average (geometric mean)</td>${geo.map((v,i)=>cell(geo,i,v)).join('')}</tr>`+
- rows.map((x,k)=>{const vs=x.map(y=>y.na?0:y.f);return `<tr><td>${esc(GAMES[k].n)}</td>${x.map((y,i)=>y.na?'<td>—</td>':cell(vs,i,y.f,y.vl?'<small>VRAM</small>':'')).join('')}</tr>`}).join('')+'</tbody>';
+ rows.map((x,k)=>{const vs=x.map(y=>y.na?0:y.f);return `<tr><td>${esc(GAMES[k].n)}${GAMES[k].est?' <small>guess</small>':''}</td>${x.map((y,i)=>y.na?'<td>—</td>':cell(vs,i,y.f,y.vl?'<small>VRAM</small>':'')).join('')}</tr>`}).join('')+'</tbody>';
 }
 function syncCtl(){
  $('#m-game').setAttribute('aria-pressed',st.mode==='game');$('#m-bench').setAttribute('aria-pressed',st.mode==='bench');

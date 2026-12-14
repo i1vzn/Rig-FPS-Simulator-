@@ -6,7 +6,7 @@ Estimate and compare game frame rates and benchmark scores for CPU + GPU combina
 
 ## Features
 - Up to 4 builds side by side (62 CPUs, 62 GPUs)
-- 21 popular games with FPS and 1% lows
+- 22 popular games (incl. a speculative GTA VI PC estimate) with FPS and 1% lows
 - Benchmarks: 3DMark, Cinebench 2024, Unigine Superposition
 - Quality preset, upscaling (DLSS / FSR / XeSS), frame generation, ray tracing
 - CPU-bottleneck and VRAM-limit warnings
