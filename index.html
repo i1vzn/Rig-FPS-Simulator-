@@ -95,7 +95,8 @@ header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
   <div class="opts">
    <label id="w-game">Game<select id="game"></select></label>
    <label id="w-bench" class="hide">Benchmark suite<select id="bench"></select></label>
-   <label class="g">Quality preset<select id="preset"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3" selected>Ultra</option></select></label>
+   <label class="g hide" id="w-con">VODKA console profile<select id="con"><option value="s">Xbox Series S</option><option value="x">Xbox Series X</option></select></label>
+   <label class="g" id="w-pre">Quality preset<select id="preset"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3" selected>Ultra</option></select></label>
    <label class="g">Upscaling<select id="up"><option value="0">Off (native)</option><option value="1">Quality</option><option value="2">Balanced</option><option value="3">Performance</option></select></label>
    <label class="g">Frame generation<select id="fg"><option value="0">Off</option><option value="2">2×</option><option value="3">3× (RTX 50 only)</option><option value="4">4× (RTX 50 only)</option></select></label>
    <label class="g">Ray tracing<span class="tog"><input type="checkbox" id="rt"> <span id="rtl">Off</span></span></label>
@@ -140,6 +141,7 @@ th:first-child,td:first-child{text-align:left;white-space:normal}
 th{font-weight:500;font-size:14px;color:var(--mute)}
 td.w{color:var(--or);font-weight:600}
 td small{color:var(--mute);font-size:12px;margin-left:4px}
+table.rep{min-width:720px}table.rep td{white-space:normal;text-align:left;vertical-align:top}table.rep td small{display:block;margin:0}table.rep td.w{text-align:right;white-space:nowrap}
 tr.avg td{font-weight:600;background:light-dark(#eceef0,#232428)}
 .rs{display:flex;gap:6px}
 .rs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -365,13 +367,14 @@ const PRESETS=[
 ];
 const COL=['a','b','c','d'];
 const L='ABCD';
-let st={builds:[['9800x3d','9070xt'],['7800x3d','5070ti']],mode:'game',game:0,bench:0,preset:3,up:0,fg:0,rt:false,tr:1};
+let st={builds:[['9800x3d','9070xt'],['7800x3d','5070ti']],mode:'game',game:0,bench:0,preset:3,up:0,fg:0,rt:false,tr:1,con:'s'};
 try{const s=JSON.parse(localStorage.getItem('rigfps')||'null');if(s&&Array.isArray(s.builds))st={...st,...s}}catch(e){}
 const save=()=>{try{localStorage.setItem('rigfps',JSON.stringify(st))}catch(e){}};
 const cpu=id=>CPUS.find(x=>x.id===id)||CPUS[0];
 const gpu=id=>GPUS.find(x=>x.id===id)||GPUS[0];
 
-function sim(c,g,gm,r){
+function sim(c,g,gm,r,o=st){
+ if(gm.port)return simPort(c,g,r,o);
  const rtOn=st.rt&&gm.rt>0;
  if(gm.port&&/^(gtx|rdna1|polaris|arc)/.test(g.f))return{na:1,why:'not supported by VODKA'};
  if((gm.rf||rtOn)&&g.pr===0)return{na:1,why:'needs ray tracing'};
@@ -394,6 +397,33 @@ function sim(c,g,gm,r){
  if(st.fg&&gm.fg&&!gm.cap){fgn=g.f==='rtx50'?st.fg:2;fgx=1;f*=FGM[fgn];}
  return{f,base,low,cpuB,vl,need,capped,fgx,fgn,load:Math.min(99,base/gf*100)};
 }
+
+// VODKA model, fitted to: README v0.4.0 (RTX 3070 + R5 7600, Series S, 1080p DLSS Q, RT on: 30.4 city median, 23.4 1% low)
+// and PortWatch Lab (RTX 4070 + 7700X class, 1440p->4K: 28.4 RT off, 24.5 RT on). Resolution scaling is weak (exponent .345).
+function simPort(c,g,r,o){
+ if(!/^(rtx|rdna[234])/.test(g.f))return{na:1,why:'not supported by VODKA'};
+ const X=o.con==='x';let up=o.up,forced=0;
+ if(!X&&up===0){up=1;forced=1}
+ const amd=g.f.startsWith('rdna');
+ const inPix=[2.0736,3.6864,8.2944][r]*UP_S[up]**2;
+ const rtm=o.rt?.82*Math.sqrt((g.pr/g.ts)/(17500/30000)):1;
+ const gf=46.6*(g.ts/30000)**.95*(3.6864/inPix)**.345*rtm*(X?.85:1)*(amd?.85:1);
+ const cf=120*(c.g/100)*(o.rt?.95:1);
+ let f=(gf**-6+cf**-6)**(-1/6);
+ const need=[6.2,7.2,8.8][r]+(X?1.5:0)-(o.rt?0:.4)+(up===0?.6:0)+(o.fg?.6:0);
+ const vl=need>g.v;if(vl)f*=Math.max(.3,(g.v/need)**2);
+ const cpuB=cf<gf,low=f*(vl?.5:cpuB?.68:.77),base=f;let fgx=0,fgn=0;
+ if(o.fg){fgn=amd?2:o.fg;fgx=1;f*=FGM[fgn]}
+ return{f,base,low,cpuB,vl,need,capped:0,fgx,fgn,forced,amd,load:Math.min(99,base/gf*100)};
+}
+const VREP=[
+ {src:'VODKA README',ver:'v0.4.0',hw:'RTX 3070 8GB + Ryzen 5 7600',set:'Series S · 1080p · DLSS Quality · RT on · FG off',rep:'30.4 city median (1% low 23.4) · 47.0 prologue',cpu:'7600',gpu:'3070',r:0,o:{con:'s',up:1,rt:true,fg:0}},
+ {src:'VODKA README',ver:'v0.3.0',hw:'RTX 3070 8GB + Ryzen 5 7600',set:'Same, city stress test (7000+ draws)',rep:'33.0 median',cpu:'7600',gpu:'3070',r:0,o:{con:'s',up:1,rt:true,fg:0}},
+ {src:'PortWatch Lab',ver:'as of 11 Dec',hw:'RTX 4070 + Ryzen 7 7700X class',set:'1440p upscaled to 4K · RT off · FG off',rep:'28.4 avg (25.7–31.5)',cpu:'7700x',gpu:'4070',r:2,o:{con:'s',up:1,rt:false,fg:0}},
+ {src:'PortWatch Lab',ver:'as of 11 Dec',hw:'RTX 4070 + Ryzen 7 7700X class',set:'1440p upscaled to 4K · RT on · FG off',rep:'24.5 avg (22.8–26.4)',cpu:'7700x',gpu:'4070',r:2,o:{con:'s',up:1,rt:true,fg:0}},
+ {src:'BuildWatch / actiVIty',ver:'v0.6.1',hw:'RTX 5050 8GB',set:'Settings not stated (1080p assumed)',rep:'22.7–29',cpu:'7600',gpu:'5050',r:0,o:{con:'s',up:1,rt:false,fg:0}},
+ {src:'Bang4BuckPC Gamer video',ver:'early Dec',hw:'RTX 5090',set:'4K · RT on · DLSS (mode not stated)',rep:'about 60',cpu:'9800x3d',gpu:'5090',r:2,o:{con:'x',up:1,rt:true,fg:0}}
+];
 
 function buildCard(b,i){
  const c=cpu(b[0]),g=gpu(b[1]),cb=c.n.startsWith('AMD')?'AMD':'Intel';
@@ -418,10 +448,10 @@ function renderResults(){
   const R=RES.map((_,r)=>B.map(([c,g])=>sim(c,g,gm,r)));
   const mx=Math.max(60,...R.flat().map(x=>x.na?0:x.f))*1.08;
   const marks=[60,144,240,360].filter(m=>m<mx);
-  $('#rtitle').textContent=gm.n;$('#estn').classList.remove('hide');$('#estn').classList.toggle('hide',!gm.est);$('#estn').textContent=gm.port?'VODKA is an unofficial community compatibility layer that runs the Xbox Series version on Windows. Numbers are tuned to early community tests (Dec 2026) and change quickly between versions. NVIDIA RTX is the main target; AMD RX 6000 and newer is experimental; other cards are not supported.':'GTA VI is console-only so far. These numbers are a guess based on Rockstar\'s past PC ports and similar open-world games, not real data.';
+  $('#rtitle').textContent=gm.n;$('#estn').classList.remove('hide');$('#estn').classList.toggle('hide',!gm.est);$('#estn').textContent=gm.port?'VODKA is an unofficial community compatibility layer that runs the Xbox Series version on Windows. Numbers are tuned to early community tests (Dec 2026) and change quickly between versions. Built and tested on NVIDIA RTX; AMD RX 6000 and newer is experimental since v0.7.0; GTX, older Radeon and Intel Arc are not supported. Pick the Series S or Series X console profile above.':'GTA VI is console-only so far. These numbers are a guess based on Rockstar\'s past PC ports and similar open-world games, not real data.';
   html=R.map((row,r)=>`<div class="row"><h3>${RES[r]}${st.up?`<small>renders at ${Math.round(UP_S[st.up]*100)}% scale</small>`:''}</h3><div class="scale">${r===0?marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"><span>${m} Hz</span></div>`).join(''):marks.map(m=>`<div class="mk" style="left:calc(38px + (100% - 140px) * ${m/mx})"></div>`).join('')}
   ${row.map((x,i)=>`<div class="bar"><div class="tag ${COL[i]}" style="background:var(--${COL[i]})">${L[i]}</div><div class="trk">${x.na?'':`<div class="fill${x.fgx?' fgx':''}" style="width:${x.f/mx*100}%;background:var(--${COL[i]})"></div>`}</div><div class="val">${x.na?`<b>—</b><small>${x.why}</small>`:`<b>${fmt(x.f)}</b> fps<small>${x.fgx?`base ${fmt(x.base)} · `:''}1% low ${fmt(x.low)}</small>`}</div></div>`).join('')}</div>
-  ${row.map((x,i)=>{if(x.na)return'';const n=[];if(gm.port&&B[i][1].f.startsWith('rdna'))n.push('<em>experimental</em> AMD support');if(x.vl)n.push(`<em>VRAM limited</em> — needs ~${x.need.toFixed(1)} GB, has ${B[i][1].v} GB`);else if(x.capped)n.push(`engine capped at ${gm.cap} fps`);else if(x.cpuB)n.push(`<em>CPU-bound</em> — GPU at ~${Math.round(x.load)}%`);if(st.fg&&!gm.fg)n.push('no frame generation in this game');else if(st.fg>2&&x.fgx&&x.fgn===2)n.push('falls back to 2× frame gen');return n.length?`<p class="note">${L[i]}: ${n.join(' · ')}</p>`:''}).join('')}
+  ${row.map((x,i)=>{if(x.na)return'';const n=[];if(gm.port&&B[i][1].f.startsWith('rdna'))n.push('<em>experimental</em> AMD support (FSR, 2× frame gen max)');if(x.forced&&i===0)n.push('Series S has no native mode — shown at DLSS Quality');if(x.vl)n.push(`<em>VRAM limited</em> — needs ~${x.need.toFixed(1)} GB, has ${B[i][1].v} GB`);else if(x.capped)n.push(`engine capped at ${gm.cap} fps`);else if(x.cpuB)n.push(`<em>CPU-bound</em> — GPU at ~${Math.round(x.load)}%`);if(st.fg&&!gm.fg)n.push('no frame generation in this game');else if(st.fg>2&&x.fgx&&x.fgn===2)n.push('falls back to 2× frame gen');return n.length?`<p class="note">${L[i]}: ${n.join(' · ')}</p>`:''}).join('')}
   </div>`).join('');
   // headline
   const r=1,v=R[r].map(x=>x.na?0:x.f);
@@ -429,6 +459,7 @@ function renderResults(){
   else{const bi=v.indexOf(Math.max(...v));const others=v.filter((_,i)=>i!==bi);const nx=Math.max(...others);const d=nx?Math.round((v[bi]/nx-1)*100):100;
    head=d<3?`At 1440p in ${esc(gm.n)}, the builds land within <b>${d}%</b> of each other.`:`Build ${L[bi]} leads ${esc(gm.n)} at 1440p by <b>${d}%</b> over the next build.`;
    const cb=R[r].filter(x=>x.cpuB).length;if(cb&&cb<B.length)head+=` ${cb===1?'One build is':'Some builds are'} held back by the CPU.`;}
+  if(gm.port)html+=`<div class="row"><h3>Reported VODKA results vs this simulator<small>FG off unless noted · fps</small></h3><div class="scroll"><table class="rep"><thead><tr><th>Source</th><th>Hardware</th><th>Setup</th><th>Reported</th><th>Simulator</th></tr></thead><tbody>${VREP.map(v=>{const x=sim(cpu(v.cpu),gpu(v.gpu),gm,v.r,v.o);return `<tr><td>${esc(v.src)}<small>${esc(v.ver)}</small></td><td>${esc(v.hw)}</td><td>${esc(v.set)}</td><td>${esc(v.rep)}</td><td class="w">${x.na?'—':fmt(x.f)}</td></tr>`}).join('')}</tbody></table></div><p class="leg">The Series X profile has no published benchmarks. It is modelled about 15% heavier on the GPU and 1.5 GB hungrier on VRAM than Series S, and it is the only profile with native (DLAA). The 5050 and 5090 rows lack full settings, so their simulator values are rough matches.</p></div>`;
   $('#legend').textContent=`Dashed lines mark common monitor refresh rates.${st.fg?' Striped bars include generated frames.':''}`;
  }else{
   const bs=BENCH[st.bench];
@@ -463,6 +494,8 @@ function syncCtl(){
  const gm=GAMES[st.game];
  $('#rtl').textContent=gm.rt?(gm.rf?(st.rt?'Full / path tracing':'Standard (always on)'):(st.rt?'On':'Off')):'Not in this game';
  $('#rt').disabled=!gm.rt;
+ const P=st.mode==='game'&&!!gm.port;$('#w-con').classList.toggle('hide',!P);$('#w-pre').classList.toggle('hide',st.mode!=='game'||P);$('#con').value=st.con;
+ $('#up').options[0].textContent=P?(st.con==='x'?'Off (native / DLAA)':'Off (not on Series S)'):'Off (native)';
 }
 function all(){save();syncCtl();renderBuilds();renderResults()}
 
@@ -473,6 +506,7 @@ $('#m-bench').onclick=()=>{st.mode='bench';all()};
 $('#game').onchange=e=>{st.game=+e.target.value;all()};
 $('#bench').onchange=e=>{st.bench=+e.target.value;all()};
 $('#preset').onchange=e=>{st.preset=+e.target.value;all()};
+$('#con').onchange=e=>{st.con=e.target.value;all()};
 $('#up').onchange=e=>{st.up=+e.target.value;all()};
 $('#fg').onchange=e=>{st.fg=+e.target.value;all()};
 $('#rt').onchange=e=>{st.rt=e.target.checked;all()};
